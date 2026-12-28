@@ -29,7 +29,11 @@ test('registers native sidebar, header and workspace actions', () => {
 function setup() {
   const routes = new Map();
   const deleted = [];
+  const listeners = new Map();
+  const events = [];
   plugin.apply({
+    on: (event, handler) => listeners.set(event, handler),
+    emit: (...args) => events.push(args),
     effect: fn => fn(),
     webServer: { register: route => routes.set(route.path, route.handler) },
     sessions: { get: id => id === 'open' ? {} : undefined },
@@ -51,8 +55,14 @@ function setup() {
     await routes.get('/dsh-session-delete/' + path)(req, res, { principal: { kind: options.kind ?? 'owner' } });
     return res;
   }
-  return { deleted, post };
+  return { deleted, post, listeners, events };
 }
+
+test('broadcasts only IDs the workspace confirms deleted, including cold sessions', () => {
+  const { listeners, events } = setup();
+  listeners.get('workspace/session-deleted')({ sessionIds: ['cold', 'child'] });
+  assert.deepEqual(events, [['api-session/removed', 'cold'], ['api-session/removed', 'child']]);
+});
 
 test('rejects malformed, cross-site and locked requests', async () => {
   const { deleted, post } = setup();

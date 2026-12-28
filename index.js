@@ -61,6 +61,12 @@ export default {
   name: 'dsh-session-delete',
   inject: ['webServer', 'workspaceRegistry', 'sessions'],
   apply(ctx) {
+    // Cold sessions never emit session/disposed. Notify every connected list
+    // only for IDs the registry has confirmed gone, including partial deletions.
+    ctx.on('workspace/session-deleted', ({ sessionIds }) => {
+      for (const id of sessionIds) ctx.emit('api-session/removed', id);
+    });
+
     const deps = {
       registry: ctx.workspaceRegistry,
       sessions: ctx.sessions,
