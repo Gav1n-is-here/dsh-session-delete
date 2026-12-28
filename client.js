@@ -101,7 +101,7 @@ window.__ModuleLoader__.load({
 				try {
 					r = await fetch(path, {
 						method: "POST",
-						headers: { "content-type": "application/json" },
+						headers: { "content-type": "application/json", "x-dsh-session-delete": "1" },
 						body: JSON.stringify(body)
 					});
 				} catch (e) {

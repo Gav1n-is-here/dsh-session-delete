@@ -41,12 +41,14 @@ function setup() {
       },
     },
   });
-  async function post(body, path = 'delete', site = 'same-origin') {
+  async function post(body, path = 'delete', site = 'same-origin', options = {}) {
     const req = Readable.from([Buffer.from(JSON.stringify(body))]);
     req.method = 'POST';
-    req.headers = { 'content-type': 'application/json', 'sec-fetch-site': site };
+    req.headers = { 'content-type': 'application/json', 'x-dsh-session-delete': '1', ...options.headers };
+    if (site !== null) req.headers['sec-fetch-site'] = site;
+    req.socket = { remoteAddress: options.address ?? '127.0.0.1' };
     const res = { writeHead(status) { this.status = status; }, end(data) { this.body = JSON.parse(data); } };
-    await routes.get('/dsh-session-delete/' + path)(req, res);
+    await routes.get('/dsh-session-delete/' + path)(req, res, { principal: { kind: options.kind ?? 'owner' } });
     return res;
   }
   return { deleted, post };
@@ -58,6 +60,20 @@ test('rejects malformed, cross-site and locked requests', async () => {
   assert.equal((await post({ sessionId: 'example' }, 'delete', 'cross-site')).status, 403);
   assert.equal((await post({ sessionId: 'locked' })).status, 409);
   assert.deepEqual(deleted, []);
+});
+
+test('desktop forwarding requires authenticated owner, loopback and plugin header', async () => {
+  const { deleted, post } = setup();
+  const desktop = options => post({ sessionId: 'desktop' }, 'delete', null, options);
+  for (const options of [
+    { address: '192.0.2.1' },
+    { kind: 'viewer' },
+    { headers: { origin: 'https://example.org' } },
+    { headers: { 'x-dsh-session-delete': undefined } },
+  ]) assert.equal((await desktop(options)).status, 403);
+  assert.deepEqual(deleted, []);
+  assert.equal((await desktop({})).status, 200);
+  assert.deepEqual(deleted, ['desktop']);
 });
 
 test('uses native deletion for one session, skips open roots in bulk', async () => {

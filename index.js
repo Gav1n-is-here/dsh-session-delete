@@ -141,9 +141,16 @@ export default {
     ];
 
     for (const r of routes) {
-      ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: r.path, handler: async (req, res) => {
-        if (req.method !== 'POST' || req.headers['content-type']?.split(';')[0] !== 'application/json'
-          || req.headers['sec-fetch-site'] !== 'same-origin') {
+      ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: r.path, auth: 'required', handler: async (req, res, peer) => {
+        const site = req.headers['sec-fetch-site'];
+        // Desktop validates dsh-app://app, then strips Origin and Sec-Fetch-Site
+        // before forwarding to its authenticated IPv4 loopback Host.
+        const desktop = site === undefined && req.headers.origin === undefined
+          && req.socket?.remoteAddress === '127.0.0.1';
+        if (peer?.principal?.kind !== 'owner' || req.method !== 'POST'
+          || req.headers['content-type']?.split(';')[0] !== 'application/json'
+          || req.headers['x-dsh-session-delete'] !== '1'
+          || (site !== 'same-origin' && !desktop)) {
           return sendJson(res, 403, { ok: false, code: 'forbidden' });
         }
         return r.handler(req, res);
